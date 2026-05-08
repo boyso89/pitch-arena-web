@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePitchStore } from '@/store/pitch';
 import { PersonaCard } from '@/components/PersonaCard';
@@ -17,6 +17,10 @@ const DIFFICULTIES: { value: Difficulty; label: string; desc: string; color: str
   { value: 'hard',   label: 'Hard',   desc: 'Skeptical, 4+ tough objections',     color: 'red'    },
 ];
 
+const INDUSTRIES = ['Tech', 'Healthcare', 'Finance', 'Retail', 'Real Estate', 'Other'];
+
+const inputCls = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/20 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30';
+
 export default function SetupPage() {
   const router = useRouter();
   const { setupPitch } = usePitchStore();
@@ -26,15 +30,85 @@ export default function SetupPage() {
   const [persona, setPersona] = useState<BuyerPersona | null>(null);
   const [customName, setCustomName] = useState('');
   const [customDesc, setCustomDesc] = useState('');
-  const [useCustom, setUseCustom] = useState(false);
+  const [useCustomProduct, setUseCustomProduct] = useState(false);
+
+  // Custom persona state
+  const [customPersonas, setCustomPersonas] = useState<BuyerPersona[]>([]);
+  const [showPersonaForm, setShowPersonaForm] = useState(false);
+  const [savingPersona, setSavingPersona] = useState(false);
+  const [personaForm, setPersonaForm] = useState({
+    name: '', title: '', company: '', difficulty: 'easy' as Difficulty,
+    personalityTrait: '', industry: 'Tech',
+  });
+
+  useEffect(() => {
+    fetch('/api/personas')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.personas) {
+          setCustomPersonas(d.personas.map((p: any) => ({
+            id: p.id,
+            name: p.name,
+            title: p.title,
+            company: p.company,
+            personalityTrait: p.personality_trait,
+            difficulty: p.difficulty as Difficulty,
+            avatar: p.avatar,
+            isCustom: true,
+            industry: p.industry,
+          })));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   function handleStart() {
-    const finalProduct = useCustom
+    const finalProduct = useCustomProduct
       ? { id: 'custom', name: customName, description: customDesc, category: 'Custom' }
       : product;
     if (!finalProduct || !difficulty || !persona) return;
     setupPitch(finalProduct, difficulty, persona);
     router.push('/pitch/chat');
+  }
+
+  async function handleSavePersona() {
+    const { name, title, company, personalityTrait, industry } = personaForm;
+    if (!name || !title || !company || !personalityTrait || !industry) return;
+    setSavingPersona(true);
+    try {
+      const res = await fetch('/api/personas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...personaForm }),
+      });
+      const { persona: saved } = await res.json();
+      if (saved) {
+        const newPersona: BuyerPersona = {
+          id: saved.id,
+          name: saved.name,
+          title: saved.title,
+          company: saved.company,
+          personalityTrait: saved.personality_trait,
+          difficulty: saved.difficulty,
+          avatar: saved.avatar,
+          isCustom: true,
+          industry: saved.industry,
+        };
+        setCustomPersonas((prev) => [newPersona, ...prev]);
+        setPersona(newPersona);
+        setShowPersonaForm(false);
+        setPersonaForm({ name: '', title: '', company: '', difficulty: 'easy', personalityTrait: '', industry: 'Tech' });
+      }
+    } finally {
+      setSavingPersona(false);
+    }
+  }
+
+  async function handleDeletePersona(id: string, e: React.MouseEvent) {
+    e.stopPropagation();
+    await fetch(`/api/personas/${id}`, { method: 'DELETE' });
+    setCustomPersonas((prev) => prev.filter((p) => p.id !== id));
+    if (persona?.id === id) setPersona(null);
   }
 
   const steps: Step[] = ['product', 'difficulty', 'persona'];
@@ -70,14 +144,13 @@ export default function SetupPage() {
       {step === 'product' && (
         <Card className="p-5 space-y-4">
           <p className="text-sm font-semibold text-white/70">What are you selling?</p>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {PRESET_PRODUCTS.map((p) => (
               <button
                 key={p.id}
-                onClick={() => { setProduct(p); setUseCustom(false); }}
+                onClick={() => { setProduct(p); setUseCustomProduct(false); }}
                 className={`text-left p-3 rounded-xl border transition-all ${
-                  product?.id === p.id && !useCustom
+                  product?.id === p.id && !useCustomProduct
                     ? 'border-brand bg-brand/10'
                     : 'border-white/10 bg-white/5 hover:border-white/20'
                 }`}
@@ -87,40 +160,27 @@ export default function SetupPage() {
               </button>
             ))}
           </div>
-
           <div>
             <button
-              onClick={() => { setUseCustom(true); setProduct(null); }}
+              onClick={() => { setUseCustomProduct(true); setProduct(null); }}
               className={`w-full text-left p-3 rounded-xl border transition-all ${
-                useCustom
+                useCustomProduct
                   ? 'border-brand bg-brand/10'
                   : 'border-dashed border-white/20 bg-white/3 hover:border-white/40'
               }`}
             >
               <p className="text-sm font-semibold text-white/70">+ Custom product</p>
             </button>
-            {useCustom && (
+            {useCustomProduct && (
               <div className="mt-3 space-y-2">
-                <input
-                  placeholder="Product name"
-                  value={customName}
-                  onChange={(e) => setCustomName(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/20 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30"
-                />
-                <textarea
-                  placeholder="Describe what it does in one sentence…"
-                  value={customDesc}
-                  onChange={(e) => setCustomDesc(e.target.value)}
-                  rows={2}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/20 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 resize-none"
-                />
+                <input placeholder="Product name" value={customName} onChange={(e) => setCustomName(e.target.value)} className={inputCls} />
+                <textarea placeholder="Describe what it does in one sentence…" value={customDesc} onChange={(e) => setCustomDesc(e.target.value)} rows={2} className={`${inputCls} resize-none`} />
               </div>
             )}
           </div>
-
           <Button
             className="w-full"
-            disabled={!((product && !useCustom) || (useCustom && customName && customDesc))}
+            disabled={!((product && !useCustomProduct) || (useCustomProduct && customName && customDesc))}
             onClick={() => setStep('difficulty')}
           >
             Next →
@@ -138,9 +198,7 @@ export default function SetupPage() {
                 key={d.value}
                 onClick={() => setDifficulty(d.value)}
                 className={`w-full text-left p-4 rounded-xl border transition-all ${
-                  difficulty === d.value
-                    ? 'border-brand bg-brand/10'
-                    : 'border-white/10 bg-white/5 hover:border-white/20'
+                  difficulty === d.value ? 'border-brand bg-brand/10' : 'border-white/10 bg-white/5 hover:border-white/20'
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -165,7 +223,28 @@ export default function SetupPage() {
       {step === 'persona' && (
         <Card className="p-5 space-y-4">
           <p className="text-sm font-semibold text-white/70">Who are you pitching?</p>
+
           <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
+            {/* Custom personas first */}
+            {customPersonas.map((p) => (
+              <div key={p.id} className="relative group">
+                <PersonaCard
+                  persona={p}
+                  selected={persona?.id === p.id}
+                  onClick={() => setPersona(p)}
+                  badge={<span className="text-[10px] font-bold px-1.5 py-0.5 bg-brand/20 text-brand rounded-full">Custom</span>}
+                />
+                <button
+                  onClick={(e) => handleDeletePersona(p.id, e)}
+                  className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity w-6 h-6 flex items-center justify-center rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-400 text-xs"
+                  title="Delete persona"
+                >
+                  🗑
+                </button>
+              </div>
+            ))}
+
+            {/* Default personas */}
             {PERSONAS.map((p) => (
               <PersonaCard
                 key={p.id}
@@ -175,6 +254,62 @@ export default function SetupPage() {
               />
             ))}
           </div>
+
+          {/* Create custom persona */}
+          {!showPersonaForm ? (
+            <button
+              onClick={() => setShowPersonaForm(true)}
+              className="w-full text-left p-3 rounded-xl border border-dashed border-white/20 bg-white/3 hover:border-brand/40 hover:bg-brand/5 transition-all"
+            >
+              <p className="text-sm font-semibold text-white/60">+ Create Custom Buyer</p>
+            </button>
+          ) : (
+            <div className="space-y-3 p-4 bg-white/3 rounded-xl border border-white/10">
+              <p className="text-sm font-semibold text-white/70">New Custom Buyer</p>
+              <div className="grid grid-cols-2 gap-2">
+                <input placeholder="Name *" value={personaForm.name} onChange={(e) => setPersonaForm((f) => ({ ...f, name: e.target.value }))} className={inputCls} />
+                <input placeholder="Job Title *" value={personaForm.title} onChange={(e) => setPersonaForm((f) => ({ ...f, title: e.target.value }))} className={inputCls} />
+              </div>
+              <input placeholder="Company *" value={personaForm.company} onChange={(e) => setPersonaForm((f) => ({ ...f, company: e.target.value }))} className={inputCls} />
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={personaForm.difficulty}
+                  onChange={(e) => setPersonaForm((f) => ({ ...f, difficulty: e.target.value as Difficulty }))}
+                  className={inputCls}
+                >
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+                <select
+                  value={personaForm.industry}
+                  onChange={(e) => setPersonaForm((f) => ({ ...f, industry: e.target.value }))}
+                  className={inputCls}
+                >
+                  {INDUSTRIES.map((ind) => <option key={ind} value={ind}>{ind}</option>)}
+                </select>
+              </div>
+              <textarea
+                placeholder="Personality description * — e.g. Very price sensitive, always asks about ROI"
+                value={personaForm.personalityTrait}
+                onChange={(e) => setPersonaForm((f) => ({ ...f, personalityTrait: e.target.value }))}
+                rows={2}
+                className={`${inputCls} resize-none`}
+              />
+              <div className="flex gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setShowPersonaForm(false)} className="flex-1">Cancel</Button>
+                <Button
+                  size="sm"
+                  className="flex-1"
+                  disabled={savingPersona || !personaForm.name || !personaForm.title || !personaForm.company || !personaForm.personalityTrait}
+                  onClick={handleSavePersona}
+                >
+                  {savingPersona ? 'Saving…' : 'Save & Select'}
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="flex gap-2">
             <Button variant="ghost" onClick={() => setStep('difficulty')} className="flex-1">← Back</Button>
             <Button disabled={!persona} onClick={handleStart} className="flex-1">Start Pitch 🎯</Button>

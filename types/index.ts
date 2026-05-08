@@ -50,6 +50,8 @@ export interface BuyerPersona {
   personalityTrait: string;
   difficulty: Difficulty;
   avatar: string;
+  isCustom?: boolean;
+  industry?: string;
 }
 
 export interface Product {
@@ -72,6 +74,11 @@ export interface BetterResponse {
   betterResponse: string;
 }
 
+export interface CoachingTip {
+  type: 'worked' | 'watchout' | 'tip';
+  text: string;
+}
+
 export interface PitchFeedback {
   overallScore: number;
   subscores: FeedbackSubscores;
@@ -79,6 +86,7 @@ export interface PitchFeedback {
   improvements: string[];
   betterResponses: BetterResponse[];
   summary: string;
+  coachingTips: CoachingTip[];
 }
 
 export interface Pitch {

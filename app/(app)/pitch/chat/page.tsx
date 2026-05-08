@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePitchStore } from '@/store/pitch';
 import { useAuthStore } from '@/store/auth';
@@ -7,12 +7,47 @@ import { ChatBubble, StreamingBubble } from '@/components/ChatBubble';
 import { Button } from '@/components/ui/Button';
 import type { Outcome } from '@/types';
 
+function useSpeechInput(onInterim: (text: string) => void) {
+  const [isRecording, setIsRecording] = useState(false);
+  const recognitionRef = useRef<any>(null);
+  const isSupported = typeof window !== 'undefined' &&
+    ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
+
+  const toggle = useCallback(() => {
+    if (isRecording) {
+      recognitionRef.current?.stop();
+      setIsRecording(false);
+      return;
+    }
+    const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = 'en-US';
+    rec.onresult = (e: any) => {
+      const text = Array.from(e.results as SpeechRecognitionResultList)
+        .map((r: SpeechRecognitionResult) => r[0].transcript)
+        .join('');
+      onInterim(text);
+    };
+    rec.onend = () => setIsRecording(false);
+    rec.onerror = () => setIsRecording(false);
+    rec.start();
+    recognitionRef.current = rec;
+    setIsRecording(true);
+  }, [isRecording, onInterim]);
+
+  return { isSupported, isRecording, toggle };
+}
+
+const MAX_TURNS: Record<string, number> = { easy: 5, medium: 7, hard: 10 };
+
 export default function ChatPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   const {
     selectedProduct, selectedDifficulty, selectedPersona,
-    transcript, isStreaming, streamingContent, turnCount,
+    transcript, isStreaming, streamingContent,
     addMessage, setStreaming, appendStreamChunk, commitStreamedMessage,
     setOutcome, setFetchingFeedback, setFeedback, setSaveResult,
     outcome,
@@ -22,6 +57,14 @@ export default function ChatPage() {
   const [ended, setEnded] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const hasSentInitial = useRef(false);
+
+  const { isSupported: voiceSupported, isRecording, toggle: toggleVoice } = useSpeechInput(
+    useCallback((text: string) => setInput(text), []),
+  );
+
+  const userTurns = transcript.filter((m) => m.role === 'user').length;
+  const maxTurns = selectedDifficulty ? MAX_TURNS[selectedDifficulty] : 10;
 
   // Redirect if no pitch is set up
   useEffect(() => {
@@ -40,12 +83,22 @@ export default function ChatPage() {
     if (!isStreaming && !ended) inputRef.current?.focus();
   }, [isStreaming, ended]);
 
-  // Opening message from buyer on mount
+  // Opening message from buyer — guarded to prevent double-fire in Strict Mode
   useEffect(() => {
     if (!selectedProduct || !selectedDifficulty || !selectedPersona) return;
     if (transcript.length > 0) return;
+    if (hasSentInitial.current) return;
+    hasSentInitial.current = true;
     sendToAI([]);
   }, [selectedPersona]);
+
+  // Auto-end when max turns reached
+  useEffect(() => {
+    if (ended || isStreaming) return;
+    if (userTurns >= maxTurns && userTurns > 0) {
+      handleEnd('loss');
+    }
+  }, [userTurns]);
 
   async function sendToAI(currentTranscript: typeof transcript) {
     if (!selectedProduct || !selectedDifficulty || !selectedPersona) return;
@@ -93,6 +146,7 @@ export default function ChatPage() {
   }
 
   async function handleEnd(result: Outcome) {
+    if (ended) return;
     setEnded(true);
     setOutcome(result);
     setFetchingFeedback(true);
@@ -129,7 +183,7 @@ export default function ChatPage() {
       setSaveResult(saveResult);
     }
 
-    router.push('/pitch/feedback');
+    router.push('/pitch/results');
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -140,6 +194,8 @@ export default function ChatPage() {
   }
 
   if (!selectedProduct || !selectedPersona) return null;
+
+  const turnsLeft = maxTurns - userTurns;
 
   return (
     <div className="max-w-2xl mx-auto flex flex-col h-[calc(100vh-8rem)]">
@@ -155,7 +211,11 @@ export default function ChatPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-white/30">{turnCount} turns</span>
+          <span className={`text-xs font-semibold tabular-nums px-2 py-0.5 rounded-full ${
+            turnsLeft <= 2 ? 'bg-red-400/15 text-red-400' : 'bg-white/8 text-white/40'
+          }`}>
+            Turn {userTurns} of {maxTurns}
+          </span>
           <span className={`text-xs px-2 py-0.5 rounded-full font-semibold uppercase ${
             selectedDifficulty === 'easy' ? 'bg-green-400/10 text-green-400' :
             selectedDifficulty === 'medium' ? 'bg-yellow-400/10 text-yellow-400' :
@@ -196,6 +256,20 @@ export default function ChatPage() {
               rows={2}
               className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-white/20 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 resize-none disabled:opacity-40 transition-all"
             />
+            {voiceSupported && (
+              <button
+                onClick={toggleVoice}
+                disabled={isStreaming}
+                title="Click to speak your pitch"
+                className={`h-[56px] w-[56px] rounded-xl flex items-center justify-center text-xl transition-all shrink-0 disabled:opacity-40 ${
+                  isRecording
+                    ? 'bg-red-500/30 border border-red-500/50 text-red-400 animate-pulse'
+                    : 'bg-white/5 border border-white/10 text-white/50 hover:bg-white/10 hover:text-white/80'
+                }`}
+              >
+                🎤
+              </button>
+            )}
             <Button onClick={handleSend} disabled={!input.trim() || isStreaming} className="h-[56px] px-5">
               Send
             </Button>
@@ -233,7 +307,7 @@ export default function ChatPage() {
 
       {ended && (
         <div className="shrink-0 border-t border-white/8 pt-4 text-center">
-          <p className="text-white/50 text-sm animate-pulse">Generating your feedback report…</p>
+          <p className="text-white/50 text-sm animate-pulse">Generating your scorecard…</p>
         </div>
       )}
     </div>

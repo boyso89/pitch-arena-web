@@ -5,15 +5,16 @@ interface PersonaCardProps {
   persona: BuyerPersona;
   selected?: boolean;
   onClick?: () => void;
+  badge?: React.ReactNode;
 }
 
 const difficultyStyle = {
-  easy: 'text-green-400 bg-green-400/10 border-green-400/20',
+  easy:   'text-green-400 bg-green-400/10 border-green-400/20',
   medium: 'text-yellow-400 bg-yellow-400/10 border-yellow-400/20',
-  hard: 'text-red-400 bg-red-400/10 border-red-400/20',
+  hard:   'text-red-400 bg-red-400/10 border-red-400/20',
 };
 
-export function PersonaCard({ persona, selected, onClick }: PersonaCardProps) {
+export function PersonaCard({ persona, selected, onClick, badge }: PersonaCardProps) {
   return (
     <button
       onClick={onClick}
@@ -32,9 +33,11 @@ export function PersonaCard({ persona, selected, onClick }: PersonaCardProps) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5">
             <p className="font-semibold text-white text-sm">{persona.name}</p>
-            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border uppercase tracking-wide ${difficultyStyle[persona.difficulty]}`}>
-              {persona.difficulty}
-            </span>
+            {badge ?? (
+              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border uppercase tracking-wide ${difficultyStyle[persona.difficulty]}`}>
+                {persona.difficulty}
+              </span>
+            )}
           </div>
           <p className="text-xs text-white/50 mb-1">{persona.title} · {persona.company}</p>
           <p className="text-xs text-white/60 italic">"{persona.personalityTrait}"</p>

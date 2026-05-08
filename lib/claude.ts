@@ -27,6 +27,10 @@ Rules:
 }
 
 function buildFeedbackSystemPrompt(product: Product, difficulty: Difficulty, outcome: Outcome): string {
+  const tipOrder = outcome === 'win'
+    ? 'Start with a "worked" tip, then mix in "watchout" and "tip".'
+    : 'Start with a "watchout" tip, then mix in "tip" and optionally "worked".';
+
   return `You are an expert sales coach reviewing a pitch transcript.
 
 Product: ${product.name}
@@ -51,8 +55,23 @@ Review the transcript and return ONLY a valid JSON object with this exact struct
       "betterResponse": string
     }
   ],
-  "summary": string
-}`;
+  "summary": string,
+  "coachingTips": [
+    {
+      "type": "worked" | "watchout" | "tip",
+      "text": string
+    }
+  ]
+}
+
+Rules for coachingTips:
+- Generate exactly 3 tips.
+- Each tip MUST reference specific words, phrases, or moments from the actual transcript — never generic advice.
+- "worked": something the salesperson did well (quote or reference what they said).
+- "watchout": a mistake or missed opportunity (reference the exact moment it happened).
+- "tip": actionable advice tied to a specific part of the conversation.
+- ${tipOrder}
+- Keep each tip under 30 words and conversational in tone.`;
 }
 
 export async function* streamBuyerMessage(

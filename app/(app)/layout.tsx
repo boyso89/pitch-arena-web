@@ -27,9 +27,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, []);
 
   const navLinks = [
-    { href: '/dashboard', label: 'Home', icon: '🏠' },
-    { href: '/pitch/setup', label: 'Pitch', icon: '🎯' },
-    { href: '/profile', label: 'Profile', icon: '👤' },
+    { href: '/dashboard',   label: 'Home',        icon: '🏠' },
+    { href: '/pitch/setup', label: 'Pitch',        icon: '🎯' },
+    { href: '/leaderboard', label: 'Leaderboard',  icon: '🏆' },
+    { href: '/profile',     label: 'Profile',      icon: '👤' },
   ];
 
   return (
